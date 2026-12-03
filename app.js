@@ -1,175 +1,87 @@
-const STORAGE_KEY = 'materiel-iut-demo-v1';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
+
 const app = document.querySelector('#app');
 const sessionArea = document.querySelector('#session-area');
-const cameraInput = document.querySelector('#camera-input');
 const toast = document.querySelector('#toast');
-let photoData = '';
-let toastTimer;
-
-const initialState = () => ({
-  people: [],
-  items: [],
-  logs: [],
-  rooms: ['LIBRE', 'B21', 'B15'],
-  settings: { guestsBlocked: false, approvalRequired: false, maintenance: false, allowedIds: [] },
-  reports: [],
-  user: null,
-  adminDemo: false
-});
-function loadState() {
-  try { return { ...initialState(), ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') }; }
-  catch { return initialState(); }
-}
-let state = loadState();
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const currentRole = () => state.user?.role || (state.adminDemo ? 'admin' : 'guest');
+const cameraInput = document.querySelector('#camera-input');
 const roleNames = { admin: 'Administrateur', professor: 'Professeur', student: 'Étudiant', guest: 'Invité' };
-const canManage = () => ['admin','professor'].includes(currentRole());
-const canAdmin = () => currentRole() === 'admin';
-const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
-const stamp = () => new Date().toISOString();
-const fmt = value => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
-const isToday = value => new Date(value).toDateString() === new Date().toDateString();
-function notify(message) { toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2800); }
-function addLog(action, item, person = state.user?.name || 'Invité') {
-  state.logs.unshift({ id: makeId(), action, item: item.name || '????', room: item.room || '????', person, at: stamp() });
+let db = null, user = null, profile = null, settings = {}, photoFile = null, logs = [], items = [], rooms = [], people = [], reports = [], toastTimer;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const role = () => profile?.role || 'guest';
+const staff = () => ['admin','professor'].includes(role());
+const admin = () => role() === 'admin';
+const active = () => Boolean(profile && !profile.blocked && profile.approved);
+const dateFmt = value => new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+function notify(message) { toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>toast.classList.remove('show'),3500); }
+function errorMessage(error) { console.error(error); notify(error?.message || 'Une erreur est survenue.'); }
+function assertConfigured() { return SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('VOTRE-PROJET') && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes('VOTRE_CLE'); }
+function badge(r) { return `<span class="badge badge-${esc(r)}">${esc(roleNames[r]||r)}</span>`; }
+async function loadData() {
+  const [p,s,r,i,l] = await Promise.all([
+    db.from('profiles').select('*').eq('id', user.id).single(),
+    db.from('site_settings').select('*').eq('id',1).single(),
+    db.from('rooms').select('*').order('name'),
+    db.from('items').select('*').eq('status','out').order('taken_at',{ascending:false}),
+    db.from('logs').select('*, profiles(display_name)').order('created_at',{ascending:false}).limit(staff()?500:100)
+  ]);
+  if(p.error) throw p.error; if(s.error) throw s.error; if(r.error) throw r.error; if(i.error) throw i.error; if(l.error) throw l.error;
+  profile=p.data; settings=s.data; rooms=r.data; items=i.data; logs=l.data;
+  if(staff()) {
+    const [peopleResult,reportsResult] = await Promise.all([db.from('profiles').select('*').order('created_at',{ascending:false}),db.from('reports').select('*, profiles(display_name)').order('created_at',{ascending:false})]);
+    if(peopleResult.error) throw peopleResult.error; if(reportsResult.error) throw reportsResult.error;
+    people=peopleResult.data; reports=reportsResult.data;
+  } else { people=[]; reports=[]; }
 }
-function roleBadge(role) { return `<span class="badge badge-${escapeHtml(role)}">${escapeHtml(roleNames[role] || role)}</span>`; }
-function isApproved() { return !state.settings.approvalRequired || state.user?.approved || canManage(); }
-
-function render() {
-  sessionArea.innerHTML = state.user || state.adminDemo
-    ? `<span class="user-chip">${escapeHtml(state.user?.name || 'Mode démonstration')} · ${roleBadge(currentRole())}</span><button class="button button-quiet button-small" data-action="logout">Quitter</button>`
-    : '';
-  if (state.settings.maintenance && !canAdmin()) { renderMaintenance(); return; }
-  if (!state.user && !state.adminDemo) { renderWelcome(); return; }
-  if (!isApproved()) { renderPending(); return; }
-  renderDashboard();
-}
+async function refresh() { if(!user) return; await loadData(); render(); }
 function renderWelcome() {
-  app.innerHTML = `<section class="welcome-grid">
-    <div class="welcome-copy"><span class="eyebrow">IUT · gestion du matériel</span><h1>Le matériel, au bon endroit.</h1><p>Signalez un emprunt en quelques secondes, retrouvez les objets sortis et indiquez leur retour.</p>
-      <div class="feature-list"><span>📸 Photo facultative</span><span>🕒 Horodatage automatique</span><span>📍 Tri par salle</span></div>
-      <div class="notice notice-warning"><strong>Prototype de démonstration</strong><br>Cette version GitHub Pages n'a pas de serveur : comptes, rôles et données ne sont pas sécurisés et ne sont visibles que dans ce navigateur.</div>
-    </div>
-    <div class="card entry-card"><h2>Bienvenue</h2><p class="muted">Indiquez le nom à afficher sur vos actions.</p>
-      <form id="guest-form" class="stack"><label for="guest-name">Votre nom</label><input id="guest-name" name="name" maxlength="60" required autocomplete="name" placeholder="Ex. Alex">
-        <button class="button button-primary" type="submit">Continuer en invité</button></form>
-      <div class="divider"><span>ou</span></div>
-      <button class="button button-secondary full" data-action="show-register">Créer un compte étudiant</button>
-      <button class="button button-quiet full" data-action="show-login">Se connecter</button>
-      <button class="button button-demo full" data-action="demo-admin">Explorer la démo administrateur</button>
-      <p class="tiny muted">Aucun compte ni renseignement personnel n'est fourni avec le site.</p>
-    </div>
-  </section>`;
+  app.innerHTML=`<section class="welcome-grid"><div class="welcome-copy"><span class="eyebrow">IUT · gestion du matériel</span><h1>Le matériel, au bon endroit.</h1><p>Signalez un emprunt en quelques secondes, retrouvez les objets sortis et indiquez leur retour.</p><div class="feature-list"><span>📸 Photo facultative</span><span>🕒 Horodatage automatique</span><span>📍 Tri par salle</span></div><div class="notice notice-info">Les données et les comptes sont gérés par Supabase. Les permissions sont contrôlées par la base de données (RLS).</div></div><div class="card entry-card"><h2>Bienvenue</h2><p class="muted">Choisissez comment accéder au site.</p><button class="button button-primary full" data-action="guest">Continuer en invité</button><button class="button button-secondary full" data-action="register">Créer un compte étudiant</button><button class="button button-quiet full" data-action="login">Se connecter</button></div></section>`;
 }
-function renderForm(kind) {
-  const register = kind === 'register';
-  app.innerHTML = `<section class="narrow"><button class="text-button" data-action="home">← Retour</button><div class="card form-card"><span class="eyebrow">${register ? 'Nouveau compte' : 'Connexion locale'}</span><h1>${register ? 'Créer un compte étudiant' : 'Se connecter'}</h1>
-    <p class="muted">${register ? 'Dans ce prototype, le compte est enregistré uniquement dans ce navigateur, sans mot de passe.' : 'Entrez le nom utilisé lors de la création du compte sur cet appareil.'}</p>
-    <form id="account-form" class="stack"><label for="account-name">Nom à afficher</label><input id="account-name" name="name" maxlength="60" required autocomplete="name" placeholder="Votre nom">
-    ${register ? '<label for="campus-id">Identifiant autorisé (facultatif)</label><input id="campus-id" name="campusId" maxlength="60" placeholder="Identifiant fourni par l’IUT"><p class="tiny muted">La validation réelle d’un identifiant nécessite un serveur.</p>' : ''}
-    <button class="button button-primary" type="submit">${register ? 'Créer mon compte étudiant' : 'Se connecter'}</button></form></div></section>`;
+function renderAuth(kind) {
+ const register=kind==='register';
+ app.innerHTML=`<section class="narrow"><button class="text-button" data-action="home">← Retour</button><div class="card form-card"><span class="eyebrow">${register?'Nouveau compte':'Connexion'}</span><h1>${register?'Créer un compte étudiant':'Se connecter'}</h1><p class="muted">${register?'Un compte étudiant nécessite une adresse e-mail et un mot de passe.':'Connectez-vous avec votre adresse e-mail et votre mot de passe.'}</p><form id="auth-form" data-kind="${kind}" class="stack"><label for="display-name">Nom à afficher</label><input id="display-name" name="name" maxlength="60" required autocomplete="name" placeholder="Votre nom">${register?'<label for="campus-id">Identifiant autorisé par l’IUT</label><input id="campus-id" name="campusId" maxlength="100" required placeholder="Identifiant étudiant">':''}<label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required autocomplete="email" placeholder="vous@exemple.fr"><label for="password">Mot de passe</label><input id="password" name="password" type="password" minlength="8" required autocomplete="${register?'new-password':'current-password'}" placeholder="8 caractères minimum"><button class="button button-primary" type="submit">${register?'Créer mon compte':'Se connecter'}</button></form></div></section>`;
 }
-function renderMaintenance() {
-  app.innerHTML = `<section class="narrow"><div class="card centered"><div class="maintenance-icon">🔧</div><span class="eyebrow">Maintenance</span><h1>Le site est temporairement indisponible</h1><p class="muted">Un administrateur a activé le mode maintenance. Seul un administrateur connecté peut continuer.</p><button class="button button-secondary" data-action="demo-admin">Accès démo administrateur</button></div></section>`;
+function renderMaintenance(){app.innerHTML=`<section class="narrow"><div class="card centered"><div class="maintenance-icon">🔧</div><h1>Maintenance</h1><p class="muted">Le site est temporairement indisponible. Connectez-vous avec un compte administrateur pour continuer.</p><button class="button button-secondary" data-action="logout">Se déconnecter</button></div></section>`;}
+function renderPending(){app.innerHTML=`<section class="narrow"><div class="card centered"><div class="maintenance-icon">⏳</div><h1>Compte en attente</h1><p class="muted">Un professeur doit approuver votre compte avant l'accès aux fonctions du site.</p><button class="button button-quiet" data-action="logout">Quitter</button></div></section>`;}
+function render() {
+ sessionArea.innerHTML=user?`<span class="user-chip">${esc(profile?.display_name||'')} · ${badge(role())}</span><button class="button button-quiet button-small" data-action="logout">Quitter</button>`:'';
+ if(!user){renderWelcome();return;} if(settings.maintenance&&!admin()){renderMaintenance();return;} if(profile?.blocked){renderMaintenance();return;} if(!active()){renderPending();return;} renderDashboard();
 }
-function renderPending() {
-  app.innerHTML = `<section class="narrow"><div class="card centered"><div class="maintenance-icon">⏳</div><h1>Compte en attente de validation</h1><p class="muted">Un professeur doit approuver ce compte avant l'accès aux fonctions du site.</p><button class="button button-quiet" data-action="logout">Quitter</button></div></section>`;
+async function photoUrl(path){if(!path)return ''; const {data,error}=await db.storage.from('equipment-photos').createSignedUrl(path,3600); if(error){console.warn(error);return '';}return data.signedUrl;}
+function renderDashboard(){
+ const activeItems=items; const todayLogs=role()==='student'?logs.filter(x=>new Date(x.created_at).toDateString()===new Date().toDateString()):logs;
+ app.innerHTML=`<section class="dashboard-head"><div><span class="eyebrow">Tableau de bord · ${esc(roleNames[role()])}</span><h1>Bonjour, ${esc(profile.display_name)} 👋</h1><p class="muted">Déclarez un emprunt ou enregistrez le retour d'un objet.</p></div><div class="head-count"><strong>${activeItems.length}</strong><span>objet(s) sorti(s)</span></div></section>
+ <section class="card borrow-card"><div class="borrow-icon">📷</div><div class="borrow-content"><h2>Vous prenez du matériel ?</h2><p class="muted">Photo et salle facultatives ; les champs vides seront notés ????.</p><form id="take-form" class="take-form"><label class="field"><span>Nom du matériel <em>facultatif</em></span><input name="itemName" maxlength="100" placeholder="Ex. Multimètre"></label><label class="field"><span>Salle <em>facultatif</em></span><select name="room"><option value="">Choisir une salle</option>${rooms.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select></label><button type="button" class="button button-secondary photo-button" data-action="photo">${photoFile?'✓ Photo prête':'📷 Ajouter une photo'}</button><button class="button button-primary take-submit" type="submit">Signaler le matériel pris</button><div id="photo-preview" class="photo-preview">${photoFile?`<img src="${URL.createObjectURL(photoFile)}" alt="Aperçu de la photo">`:''}</div></form></div></section>
+ <section class="section-block"><div class="section-heading"><div><span class="eyebrow">En cours</span><h2>Matériel actuellement pris</h2></div><label class="filter-label">Filtrer par salle<select id="room-filter"><option value="">Toutes les salles</option>${[...new Set(activeItems.map(x=>x.room))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label></div><div id="items-list" class="item-grid"></div></section>
+ <section class="section-block"><div class="section-heading"><div><span class="eyebrow">Historique</span><h2>${role()==='student'?'Activité du jour':'Journaux d’activité'}</h2></div>${staff()?'<input id="log-search" class="search-input" placeholder="Rechercher nom, objet, salle…">':''}</div><div id="logs-list" class="table-wrap"></div></section>${staff()?renderManagement():''}`;
+ renderItems();renderLogs();
 }
-function renderDashboard() {
-  const role = currentRole();
-  const logs = role === 'student' ? state.logs.filter(log => isToday(log.at)) : state.logs;
-  const rooms = [...new Set(state.items.filter(item => item.status === 'out').map(item => item.room || '????'))];
-  app.innerHTML = `<section class="dashboard-head"><div><span class="eyebrow">Tableau de bord · ${escapeHtml(roleNames[role])}</span><h1>Bonjour${state.user?.name ? `, ${escapeHtml(state.user.name)}` : ''} 👋</h1><p class="muted">Déclarez un emprunt ou enregistrez le retour d'un objet.</p></div><div class="head-count"><strong>${state.items.filter(item => item.status === 'out').length}</strong><span>objet(s) sorti(s)</span></div></section>
-    ${state.settings.guestsBlocked && role === 'guest' ? '<div class="notice notice-warning">Les invités sont temporairement bloqués. Connectez-vous avec un compte étudiant.</div>' : ''}
-    <section class="card borrow-card"><div class="borrow-icon">📷</div><div class="borrow-content"><h2>Vous prenez du matériel ?</h2><p class="muted">Une photo est facultative. Le nom, la salle et l'heure peuvent être ajoutés ci-dessous.</p>
-      <form id="take-form" class="take-form"><label class="field"><span>Nom du matériel <em>facultatif</em></span><input name="itemName" maxlength="100" placeholder="Ex. Multimètre"></label><label class="field"><span>Salle <em>facultatif</em></span><select name="room"><option value="">Choisir une salle</option>${state.rooms.map(room => `<option>${escapeHtml(room)}</option>`).join('')}</select></label>
-      <button type="button" class="button button-secondary photo-button" data-action="photo">${photoData ? '✓ Photo ajoutée' : '📷 Ajouter une photo'}</button><button class="button button-primary take-submit" type="submit">Signaler le matériel pris</button><div id="photo-preview" class="photo-preview">${photoData ? `<img src="${photoData}" alt="Aperçu de la photo">` : ''}</div></form></div></section>
-    <section class="section-block"><div class="section-heading"><div><span class="eyebrow">En cours</span><h2>Matériel actuellement pris</h2></div><label class="filter-label">Filtrer par salle<select id="room-filter"><option value="">Toutes les salles</option>${rooms.map(room => `<option>${escapeHtml(room)}</option>`).join('')}</select></label></div><div id="items-list" class="item-grid"></div></section>
-    <section class="section-block"><div class="section-heading"><div><span class="eyebrow">Historique</span><h2>${role === 'student' ? 'Activité du jour' : 'Journaux d’activité'}</h2></div>${canManage() ? '<input id="log-search" class="search-input" placeholder="Rechercher nom, objet, salle…" aria-label="Rechercher dans les journaux">' : '<span class="muted tiny">' + (role === 'student' ? 'Journaux du jour' : 'Historique récent') + '</span>'}</div><div id="logs-list" class="table-wrap"></div></section>
-    ${canManage() ? renderReports() : ''}${canManage() ? renderManagement() : ''}`;
-  renderItems(); renderLogs();
-}
-function renderItems() {
-  const wrap = document.querySelector('#items-list'); if (!wrap) return;
-  const filter = document.querySelector('#room-filter')?.value || '';
-  const items = state.items.filter(item => item.status === 'out' && (!filter || (item.room || '????') === filter));
-  wrap.innerHTML = items.length ? items.map(item => `<article class="item-card">${item.photo ? `<img class="item-photo" src="${item.photo}" alt="Photo de ${escapeHtml(item.name)}">` : '<div class="item-photo placeholder-photo">📦</div>'}<div class="item-info"><div class="item-title"><h3>${escapeHtml(item.name || '????')}</h3><span class="room-pill">${escapeHtml(item.room || '????')}</span></div><p>Pris par <strong>${escapeHtml(item.takenBy)}</strong></p><p class="tiny muted">${fmt(item.takenAt)}</p><button class="button button-return" data-action="return" data-id="${escapeHtml(item.id)}">✓ Indiquer comme rangé</button></div></article>`).join('') : '<div class="empty-state">Aucun objet sorti pour ce filtre. Tout est rangé ! ✨</div>';
-}
-function renderLogs() {
-  const wrap = document.querySelector('#logs-list'); if (!wrap) return;
-  const query = document.querySelector('#log-search')?.value.toLowerCase() || '';
-  const logs = (currentRole() === 'student' ? state.logs.filter(log => isToday(log.at)) : state.logs).filter(log => `${log.action} ${log.item} ${log.room} ${log.person}`.toLowerCase().includes(query));
-  wrap.innerHTML = logs.length ? `<table><thead><tr><th>Action</th><th>Matériel</th><th>Salle</th><th>Personne</th><th>Date et heure</th>${canManage() ? '<th>Signaler</th>' : ''}</tr></thead><tbody>${logs.map(log => `<tr><td><span class="action-dot ${log.action === 'Pris' ? 'dot-out' : 'dot-in'}"></span>${escapeHtml(log.action)}</td><td>${escapeHtml(log.item)}</td><td>${escapeHtml(log.room)}</td><td>${escapeHtml(log.person)}</td><td>${fmt(log.at)}</td>${canManage() ? `<td><button class="icon-button" title="Épingler un signalement" aria-label="Signaler cette ligne" data-action="report-log" data-id="${escapeHtml(log.id)}">⚑</button></td>` : ''}</tr>`).join('')}</tbody></table>` : '<div class="empty-state">Aucune activité à afficher.</div>';
-}
-function renderReports() {
-  return `<section class="section-block"><div class="section-heading"><div><span class="eyebrow">Épinglés</span><h2>Signalements visibles par l'équipe</h2></div></div><div class="report-list">${state.reports.length ? state.reports.map(report => `<article class="report-card"><span class="report-flag">⚑</span><div><strong>${escapeHtml(report.title)}</strong><p class="tiny muted">${escapeHtml(report.details)} · ${fmt(report.at)} · par ${escapeHtml(report.by)}</p></div>${canAdmin() ? `<button class="icon-button" aria-label="Retirer le signalement" data-action="delete-report" data-id="${escapeHtml(report.id)}">×</button>` : ''}</article>`).join('') : '<div class="empty-state">Aucun signalement épinglé.</div>'}</div>
-  <form id="report-form" class="inline-form"><input name="title" required maxlength="100" placeholder="Titre du signalement"><input name="details" maxlength="240" placeholder="Détails"><button class="button button-secondary" type="submit">Épingler</button></form></section>`;
-}
-function renderManagement() {
-  const people = state.people;
-  return `<details class="management-panel"><summary>Outils de gestion · ${escapeHtml(roleNames[currentRole()])}</summary><div class="management-grid">
-    <section class="manage-card"><h3>Salles</h3><p class="tiny muted">Salles disponibles au moment d'un emprunt.</p><div class="room-chips">${state.rooms.map(room => `<span>${escapeHtml(room)}${canAdmin() ? `<button data-action="delete-room" data-room="${escapeHtml(room)}" aria-label="Supprimer ${escapeHtml(room)}">×</button>` : ''}</span>`).join('')}</div>${canManage() ? '<form id="room-form" class="inline-form"><input name="room" maxlength="30" required placeholder="Nouvelle salle"><button class="button button-secondary" type="submit">Ajouter</button></form>' : ''}</section>
-    <section class="manage-card"><h3>Accès & protections</h3><label class="toggle-row"><span>Bloquer l'accès aux invités</span><input type="checkbox" data-setting="guestsBlocked" ${state.settings.guestsBlocked ? 'checked' : ''} ${canAdmin() ? '' : 'disabled'}></label><label class="toggle-row"><span>Approbation professeur obligatoire</span><input type="checkbox" data-setting="approvalRequired" ${state.settings.approvalRequired ? 'checked' : ''} ${canAdmin() ? '' : 'disabled'}></label>${canAdmin() ? `<label class="toggle-row danger-row"><span>Mode maintenance (sauf administrateur)</span><input type="checkbox" data-setting="maintenance" ${state.settings.maintenance ? 'checked' : ''}></label><form id="allow-form" class="inline-form"><input name="id" maxlength="60" placeholder="Identifiant autorisé"><button class="button button-secondary" type="submit">Ajouter</button></form><div class="tiny muted">Identifiants autorisés : ${state.settings.allowedIds.length ? state.settings.allowedIds.map(escapeHtml).join(', ') : 'aucun'}</div>` : '<p class="tiny muted">La modification de ces protections est réservée à l’administrateur.</p>'}</section>
-    <section class="manage-card wide-card"><h3>Comptes locaux</h3><p class="tiny muted">Les rôles de cette démonstration ne sont pas des autorisations sécurisées.</p>${people.length ? `<div class="people-list">${people.map(person => `<div class="person-row"><span><strong>${escapeHtml(person.name)}</strong> ${roleBadge(person.role)} ${person.approved ? '' : '<span class="badge badge-pending">À valider</span>'} ${person.blocked ? '<span class="badge badge-blocked">Bloqué</span>' : ''}</span><span class="person-actions">${!person.approved ? `<button class="text-button" data-action="approve" data-id="${escapeHtml(person.id)}">Approuver</button>` : ''}${canAdmin() ? `<select data-person-role="${escapeHtml(person.id)}" aria-label="Rôle de ${escapeHtml(person.name)}">${['student','professor','admin'].map(r => `<option value="${r}" ${person.role === r ? 'selected' : ''}>${roleNames[r]}</option>`).join('')}</select><button class="text-button danger-text" data-action="block" data-id="${escapeHtml(person.id)}">${person.blocked ? 'Débloquer' : 'Bloquer'}</button>` : ''}</span></div>`).join('')}</div>` : '<p class="muted">Aucun compte créé sur cet appareil.</p>'}</section>
-  </div></details><div class="notice notice-info"><strong>Mode démonstration :</strong> les réglages ci-dessus sont enregistrés uniquement sur cet appareil. Ils ne protègent pas un site public.</div>`;
-}
-
-app.addEventListener('submit', event => {
-  event.preventDefault(); const form = event.target; const data = new FormData(form);
-  if (form.id === 'guest-form') { const name = String(data.get('name') || '').trim(); if (name) { state.user = { name, role: 'guest' }; state.adminDemo = false; save(); render(); } }
-  if (form.id === 'account-form') {
-    const name = String(data.get('name') || '').trim(); if (!name) return;
-    if (form.dataset.kind === 'register') {
-      const campusId = String(data.get('campusId') || '').trim();
-      if (state.settings.allowedIds.length && !state.settings.allowedIds.includes(campusId)) { notify('Identifiant non autorisé dans cette démo.'); return; }
-      let person = state.people.find(p => p.name.toLowerCase() === name.toLowerCase());
-      if (!person) { person = { id: makeId(), name, role: 'student', approved: !state.settings.approvalRequired, blocked: false }; state.people.push(person); }
-      state.user = { id: person.id, name: person.name, role: person.role, approved: person.approved, blocked: person.blocked };
-    } else {
-      const person = state.people.find(p => p.name.toLowerCase() === name.toLowerCase());
-      if (!person) { notify('Compte introuvable sur cet appareil.'); return; }
-      if (person.blocked) { notify('Ce compte est bloqué dans cette démo.'); return; }
-      state.user = { id: person.id, name: person.name, role: person.role, approved: person.approved, blocked: person.blocked };
-    }
-    state.adminDemo = false; save(); render();
-  }
-  if (form.id === 'take-form') {
-    if (state.settings.guestsBlocked && currentRole() === 'guest') { notify('Les invités sont bloqués.'); return; }
-    const item = { id: makeId(), name: String(data.get('itemName') || '').trim() || '????', room: String(data.get('room') || '').trim() || '????', takenBy: state.user?.name || 'Invité', takenAt: stamp(), status: 'out', photo: photoData };
-    state.items.unshift(item); addLog('Pris', item); photoData = ''; save(); render(); notify('Emprunt enregistré. Merci !');
-  }
-  if (form.id === 'room-form') { const room = String(data.get('room') || '').trim(); if (room && !state.rooms.some(r => r.toLowerCase() === room.toLowerCase())) { state.rooms.push(room); save(); render(); } }
-  if (form.id === 'allow-form') { const id = String(data.get('id') || '').trim(); if (id && !state.settings.allowedIds.includes(id)) { state.settings.allowedIds.push(id); save(); render(); } }
-  if (form.id === 'report-form') { const title = String(data.get('title') || '').trim(); const details = String(data.get('details') || '').trim() || 'Aucun détail'; if (title) { state.reports.unshift({ id: makeId(), title, details, by: state.user?.name || 'Administrateur', at: stamp() }); save(); render(); } }
-});
-app.addEventListener('input', event => { if (event.target.id === 'log-search') renderLogs(); });
-app.addEventListener('change', event => {
-  if (event.target.id === 'room-filter') renderItems();
-  if (event.target.dataset.setting && canAdmin()) { state.settings[event.target.dataset.setting] = event.target.checked; save(); render(); }
-  if (event.target.dataset.personRole && canAdmin()) { const person = state.people.find(p => p.id === event.target.dataset.personRole); if (person) { person.role = event.target.value; save(); render(); } }
-});
-app.addEventListener('click', event => {
-  const button = event.target.closest('[data-action]'); if (!button) return;
-  const action = button.dataset.action;
-  if (action === 'show-register' || action === 'show-login') { renderForm(action === 'show-register' ? 'register' : 'login'); const form = document.querySelector('#account-form'); form.dataset.kind = action === 'show-register' ? 'register' : 'login'; }
-  if (action === 'home') renderWelcome();
-  if (action === 'demo-admin') { state.user = null; state.adminDemo = true; save(); render(); notify('Mode démo : les fonctions ne sont pas sécurisées.'); }
-  if (action === 'logout') { state.user = null; state.adminDemo = false; photoData = ''; save(); render(); }
-  if (action === 'photo') cameraInput.click();
-  if (action === 'return') { const item = state.items.find(i => i.id === button.dataset.id && i.status === 'out'); if (item) { item.status = 'returned'; item.returnedBy = state.user?.name || 'Invité'; item.returnedAt = stamp(); addLog('Rangé', item, item.returnedBy); save(); render(); notify('Retour enregistré.'); } }
-  if (action === 'report-log') { const log = state.logs.find(l => l.id === button.dataset.id); if (log) { state.reports.unshift({ id: makeId(), title: `Journal : ${log.action} — ${log.item}`, details: `${log.person} · ${log.room} · ${fmt(log.at)}`, by: state.user?.name || 'Professeur', at: stamp() }); save(); render(); notify('Signalement épinglé.'); } }
-  if (action === 'delete-report' && canAdmin()) { state.reports = state.reports.filter(r => r.id !== button.dataset.id); save(); render(); }
-  if (action === 'approve' && canManage()) { const p = state.people.find(x => x.id === button.dataset.id); if (p) { p.approved = true; if (state.user?.id === p.id) state.user.approved = true; save(); render(); } }
-  if (action === 'block' && canAdmin()) { const p = state.people.find(x => x.id === button.dataset.id); if (p) { p.blocked = !p.blocked; if (state.user?.id === p.id && p.blocked) state.user = null; save(); render(); } }
-  if (action === 'delete-room' && canAdmin()) { state.rooms = state.rooms.filter(r => r !== button.dataset.room); save(); render(); }
-});
-cameraInput.addEventListener('change', () => {
-  const file = cameraInput.files?.[0]; if (!file) return;
-  if (!file.type.startsWith('image/')) { notify('Choisissez un fichier image.'); return; }
-  if (file.size > 2 * 1024 * 1024) { notify('Image trop volumineuse (2 Mo maximum).'); cameraInput.value = ''; return; }
-  const reader = new FileReader(); reader.onload = () => { photoData = String(reader.result); const preview = document.querySelector('#photo-preview'); if (preview) preview.innerHTML = `<img src="${photoData}" alt="Aperçu de la photo">`; const button = document.querySelector('[data-action="photo"]'); if (button) button.textContent = '✓ Photo ajoutée'; }; reader.readAsDataURL(file);
-});
-render();
+async function renderItems(){const wrap=document.querySelector('#items-list');if(!wrap)return;const filter=document.querySelector('#room-filter')?.value||'';const list=items.filter(x=>!filter||x.room===filter);if(!list.length){wrap.innerHTML='<div class="empty-state">Aucun objet sorti pour ce filtre. Tout est rangé ! ✨</div>';return;}wrap.innerHTML='<div class="empty-state">Chargement…</div>';const cards=await Promise.all(list.map(async item=>{const url=await photoUrl(item.photo_path);return `<article class="item-card">${url?`<img class="item-photo" src="${url}" alt="Photo du matériel">`:'<div class="item-photo placeholder-photo">📦</div>'}<div class="item-info"><div class="item-title"><h3>${esc(item.name)}</h3><span class="room-pill">${esc(item.room)}</span></div><p>Pris par <strong>${esc(item.taken_by===profile.id?profile.display_name:'Utilisateur')}</strong></p><p class="tiny muted">${dateFmt(item.taken_at)}</p><button class="button button-return" data-action="return" data-id="${item.id}">✓ Indiquer comme rangé</button></div></article>`;}));wrap.innerHTML=cards.join('');}
+function renderLogs(){const wrap=document.querySelector('#logs-list');if(!wrap)return;const query=document.querySelector('#log-search')?.value.toLowerCase()||'';const list=(role()==='student'?logs.filter(x=>new Date(x.created_at).toDateString()===new Date().toDateString()):logs).filter(x=>`${x.action} ${x.item_name} ${x.room} ${x.profiles?.display_name||''}`.toLowerCase().includes(query));wrap.innerHTML=list.length?`<table><thead><tr><th>Action</th><th>Matériel</th><th>Salle</th><th>Personne</th><th>Date et heure</th>${staff()?'<th>Signaler</th>':''}</tr></thead><tbody>${list.map(x=>`<tr><td><span class="action-dot ${x.action==='Pris'?'dot-out':'dot-in'}"></span>${esc(x.action)}</td><td>${esc(x.item_name)}</td><td>${esc(x.room)}</td><td>${esc(x.profiles?.display_name||'Utilisateur')}</td><td>${dateFmt(x.created_at)}</td>${staff()?`<td><button class="icon-button" data-action="report-log" data-id="${x.id}" title="Épingler un signalement">⚑</button></td>`:''}</tr>`).join('')}</tbody></table>`:'<div class="empty-state">Aucune activité à afficher.</div>';}
+function renderManagement(){return `<details class="management-panel"><summary>Outils de gestion · ${esc(roleNames[role()])}</summary><div class="management-grid"><section class="manage-card"><h3>Salles</h3><div class="room-chips">${rooms.map(x=>`<span>${esc(x.name)}${admin()?`<button data-action="delete-room" data-id="${x.id}" aria-label="Supprimer">×</button>`:''}</span>`).join('')}</div><form id="room-form" class="inline-form"><input name="room" maxlength="30" required placeholder="Nouvelle salle"><button class="button button-secondary">Ajouter</button></form></section><section class="manage-card"><h3>Accès & protections</h3>${[['guests_blocked','Bloquer les invités'],['approval_required','Approbation professeur obligatoire'],['maintenance','Mode maintenance (sauf admin)']].map(([key,label])=>`<label class="toggle-row"><span>${label}</span><input type="checkbox" data-setting="${key}" ${settings[key]?'checked':''} ${admin()?'':'disabled'}></label>`).join('')}${admin()?`<form id="allow-form" class="inline-form"><input name="identifier" required placeholder="Identifiant IUT autorisé"><button class="button button-secondary">Ajouter</button></form>`:''}<p class="tiny muted">${admin()?'Les nouveaux comptes devront utiliser un identifiant autorisé si la liste contient au moins une entrée.':'Réglages réservés à l’administrateur.'}</p></section><section class="manage-card wide-card"><h3>Comptes</h3>${people.map(p=>`<div class="person-row"><span><strong>${esc(p.display_name)}</strong> ${badge(p.role)} ${p.approved?'':'<span class="badge badge-pending">À valider</span>'} ${p.blocked?'<span class="badge badge-blocked">Bloqué</span>':''}</span><span class="person-actions">${!p.approved?`<button class="text-button" data-action="approve" data-id="${p.id}">Approuver</button>`:''}${admin()?`<select data-person-role="${p.id}" aria-label="Rôle de ${esc(p.display_name)}">${['student','professor','admin'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${roleNames[r]}</option>`).join('')}</select><button class="text-button danger-text" data-action="block" data-id="${p.id}">${p.blocked?'Débloquer':'Bloquer'}</button>`:''}</span></div>`).join('')||'<p class="muted">Aucun compte.</p>'}</section><section class="manage-card wide-card"><h3>Signalements épinglés</h3>${reports.map(r=>`<div class="report-card"><span class="report-flag">⚑</span><div><strong>${esc(r.title)}</strong><p class="tiny muted">${esc(r.details)} · ${dateFmt(r.created_at)}</p></div>${admin()?`<button class="icon-button" data-action="delete-report" data-id="${r.id}">×</button>`:''}</div>`).join('')||'<p class="muted">Aucun signalement.</p>'}<form id="report-form" class="inline-form"><input name="title" maxlength="100" required placeholder="Titre"><input name="details" maxlength="300" placeholder="Détails"><button class="button button-secondary">Épingler</button></form></section></div></details>`;}
+async function uploadPhoto(){if(!photoFile)return null;const path=`${user.id}/${crypto.randomUUID()}.${photoFile.type==='image/png'?'png':photoFile.type==='image/webp'?'webp':'jpg'}`;const {error}=await db.storage.from('equipment-photos').upload(path,photoFile,{contentType:photoFile.type,upsert:false});if(error)throw error;return path;}
+app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=new FormData(f);try{
+ if(f.id==='auth-form'){const name=String(d.get('name')).trim(),email=String(d.get('email')).trim(),password=String(d.get('password'));if(f.dataset.kind==='register'){const {error}=await db.auth.signUp({email,password,options:{data:{display_name:name,campus_id:String(d.get('campusId')).trim()}}});if(error)throw error;notify('Compte créé. Vérifiez votre e-mail si la confirmation est activée.');}else{const {error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await initSession();}}
+ if(f.id==='take-form'){let path=null;try{path=await uploadPhoto();}catch(err){console.warn('Photo ignorée',err);notify('Photo non envoyée ; enregistrement sans photo.');}const {error}=await db.rpc('take_item',{p_name:String(d.get('itemName')||'').trim()||'????',p_room:String(d.get('room')||'').trim()||'????',p_photo_path:path});if(error)throw error;photoFile=null;await refresh();notify('Emprunt enregistré.');}
+ if(f.id==='room-form'){const name=String(d.get('room')).trim();const {error}=await db.from('rooms').insert({name});if(error)throw error;await refresh();}
+ if(f.id==='report-form'){const {error}=await db.from('reports').insert({title:String(d.get('title')).trim(),details:String(d.get('details')||'').trim(),created_by:user.id});if(error)throw error;await refresh();}
+ if(f.id==='allow-form'){const {error}=await db.rpc('add_allowed_identifier',{p_identifier:String(d.get('identifier')).trim()});if(error)throw error;await refresh();}
+ }catch(err){errorMessage(err);}});
+app.addEventListener('input',e=>{if(e.target.id==='log-search')renderLogs();});
+app.addEventListener('change',async e=>{try{if(e.target.id==='room-filter')renderItems();if(e.target.dataset.setting){const {error}=await db.rpc('update_site_setting',{p_key:e.target.dataset.setting,p_value:e.target.checked});if(error)throw error;await refresh();}if(e.target.dataset.personRole){const {error}=await db.rpc('set_profile_role',{p_user_id:e.target.dataset.personRole,p_role:e.target.value});if(error)throw error;await refresh();}}catch(err){errorMessage(err);await refresh();}});
+app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;try{
+ if(a==='home')renderWelcome(); if(a==='register'||a==='login')renderAuth(a);
+ if(a==='guest'){const name=prompt('Votre nom à afficher (max. 60 caractères)');if(!name?.trim())return;const {error}=await db.auth.signInAnonymously({options:{data:{display_name:name.trim().slice(0,60)}}});if(error)throw error;await initSession();}
+ if(a==='logout'){await db.auth.signOut();user=null;profile=null;render();}
+ if(a==='photo')cameraInput.click();
+ if(a==='return'){const {error}=await db.rpc('return_item',{p_item_id:b.dataset.id});if(error)throw error;await refresh();notify('Retour enregistré.');}
+ if(a==='approve'){const {error}=await db.rpc('approve_profile',{p_user_id:b.dataset.id});if(error)throw error;await refresh();}
+ if(a==='block'){const p=people.find(x=>x.id===b.dataset.id);const {error}=await db.rpc('set_profile_blocked',{p_user_id:b.dataset.id,p_blocked:!p.blocked});if(error)throw error;await refresh();}
+ if(a==='delete-room'){const {error}=await db.from('rooms').delete().eq('id',b.dataset.id);if(error)throw error;await refresh();}
+ if(a==='report-log'){const row=logs.find(x=>x.id===b.dataset.id);const {error}=await db.from('reports').insert({title:`Journal : ${row.action} — ${row.item_name}`,details:`${row.room} · ${dateFmt(row.created_at)}`,created_by:user.id});if(error)throw error;await refresh();notify('Signalement épinglé.');}
+ if(a==='delete-report'){const {error}=await db.from('reports').delete().eq('id',b.dataset.id);if(error)throw error;await refresh();}
+ }catch(err){errorMessage(err);}});
+cameraInput.addEventListener('change',()=>{const file=cameraInput.files?.[0];if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>2*1024*1024){notify('Choisissez une image JPEG, PNG ou WebP de 2 Mo maximum.');cameraInput.value='';return;}photoFile=file;const preview=document.querySelector('#photo-preview');if(preview)preview.innerHTML=`<img src="${URL.createObjectURL(file)}" alt="Aperçu de la photo">`;const button=document.querySelector('[data-action="photo"]');if(button)button.textContent='✓ Photo prête';});
+async function initSession(){const {data:{session}}=await db.auth.getSession();user=session?.user||null;if(!user){profile=null;render();return;}try{await loadData();if(profile.blocked){await db.auth.signOut();user=null;notify('Ce compte est bloqué.');}render();}catch(err){errorMessage(err);renderWelcome();}}
+async function start(){if(!assertConfigured()){app.innerHTML=`<section class="narrow"><div class="card form-card"><h1>Configuration Supabase requise</h1><p>Ajoutez l’URL du projet et sa clé publishable dans <code>supabase-config.js</code>, puis exécutez <code>supabase-schema.sql</code> dans Supabase SQL Editor. Les clés secrètes ne doivent jamais être publiées.</p></div></section>`;return;}db=createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});db.auth.onAuthStateChange((_event,session)=>{user=session?.user||null;setTimeout(()=>initSession(),0);});await initSession();}
+start().catch(errorMessage);

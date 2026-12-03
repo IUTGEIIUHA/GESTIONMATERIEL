@@ -4,27 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102a43">
-  <meta name="description" content="Application de démonstration pour le suivi du matériel emprunté à l'IUT.">
+  <meta name="description" content="Gestion des emprunts de matériel de l'IUT.">
   <title>Matériel IUT — gestion des emprunts</title>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="Matériel IUT, accueil">
-      <img src="assets/logo.svg" alt="" width="42" height="42">
-      <span><strong>Matériel IUT</strong><small>Suivi des emprunts</small></span>
-    </a>
+    <a class="brand" href="#" aria-label="Matériel IUT, accueil"><img src="assets/logo.svg" alt="" width="42" height="42"><span><strong>Matériel IUT</strong><small>Suivi des emprunts</small></span></a>
     <div id="session-area" class="session-area"></div>
   </header>
-
-  <main id="app" class="container" aria-live="polite"></main>
-
-  <footer class="site-footer">
-    <p>Prototype statique — vos données restent dans ce navigateur. <a href="README.md">À propos de la sécurité</a></p>
-  </footer>
-  <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
+  <main id="app" class="container" aria-live="polite"><div class="empty-state">Chargement…</div></main>
+  <footer class="site-footer"><p>Données hébergées par Supabase. <a href="README.md">Configuration et sécurité</a></p></footer>
+  <input id="camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
