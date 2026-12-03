@@ -1,31 +1,29 @@
-# Matériel IUT — GitHub Pages + Supabase
+# Matériel IUT — GitHub Pages et Supabase
 
-## Interface et accès
+Application web statique de suivi du matériel, publiée par GitHub Pages et reliée à Supabase Auth, Postgres et Storage. La page de connexion utilise les couleurs cyan et bleu de l'Université de Haute-Alsace ainsi que le logo fourni.
 
-L'accueil présente une interface claire au centre de la page, avec trois choix : **Invité** (sélectionné par défaut), **Créer un compte** et **Se connecter**. Les comptes étudiants utilisent l'adresse e-mail comme nom affiché. Les actions de connexion/déconnexion sont traitées depuis toute la page, y compris le bouton du bandeau.
+## Mise en service
 
-## Désactiver la confirmation par e-mail
+- Configurez `supabase-config.js` avec l'URL de votre projet et sa clé publishable/anon seulement. Ne publiez jamais une clé `service_role` ou `secret`.
+- Exécutez `supabase-schema.sql` dans le SQL Editor Supabase si le schéma n'a pas déjà été créé.
+- Exécutez `supabase-fixes.sql` dans le SQL Editor pour les permissions RLS/client et le déclencheur du profil invité. La migration est idempotente et ne supprime pas de données.
+- Activez **Anonymous Sign-Ins** dans **Authentication → Sign In / Providers** pour les sessions invitées.
+- Dans **Authentication → Sign In / Providers → Email**, désactivez **Confirm email** pour créer les comptes sans envoyer de message de confirmation. Les adresses e-mail ne sont alors pas vérifiées.
+- Dans **Authentication → URL Configuration**, ajoutez `https://iutgeiiuha.github.io/GESTIONMATERIEL/` aux URL autorisées.
+- Activez GitHub Pages sur la branche `main`, dossier `/ (root)`.
 
-Pour ne pas envoyer de mail à chaque inscription : Supabase → **Authentication → Sign In / Providers → Email** puis désactivez **Confirm email** (le libellé peut apparaître comme **Enable email confirmations**). Enregistrez les réglages. La création de compte doit alors ouvrir directement une session. Cette option signifie que l'adresse saisie n'est pas vérifiée comme appartenant à l'utilisateur ; n'activez pas une liste d'e-mails autorisés si vous avez besoin de vérifier leur propriétaire.
+## Premier administrateur
 
-## Corriger l'accès SQL et le profil invité
-
-Dans Supabase **SQL Editor**, exécutez le fichier `supabase-fixes.sql`. Il ajoute les droits de base nécessaires au navigateur, tout en laissant la sécurité des lignes aux règles RLS, et corrige le trigger de création de profil pour reconnaître le marqueur `auth.users.is_anonymous` avant d'exiger une adresse e-mail. Cela ne supprime pas les données.
-
-## Déploiement
-
-Le site est statique : GitHub Pages → dépôt → **Settings → Pages**, branche `main`, dossier `/ (root)`. Configurez `supabase-config.js` avec l'URL Supabase et une clé publishable/anon uniquement. Ne publiez jamais `service_role` ou une clé `secret`.
-
-Dans Supabase, activez **Anonymous Sign-Ins** dans **Authentication → Sign In / Providers** et ajoutez `https://iutgeiiuha.github.io/GESTIONMATERIEL/` à **Authentication → URL Configuration → Redirect URLs**.
-
-Pour le premier administrateur, créez un compte, puis après confirmation/désactivation de celle-ci copiez son UUID dans **Authentication → Users** et exécutez :
+Créez votre compte dans le site, ouvrez Supabase **Authentication → Users** et récupérez son UUID. Dans le SQL Editor, exécutez en remplaçant l'UUID :
 
 ```sql
 update public.profiles set role='admin', approved=true where id='UUID_DU_COMPTE';
 ```
 
-Les comptes étudiants doivent avoir leur adresse ajoutée par un administrateur dans les outils du site si la liste des identifiants autorisés est utilisée. Une liste vide laisse les inscriptions ouvertes.
+La création de comptes étudiants est limitée aux e-mails de la table `allowed_identifiers` dès qu'au moins une adresse y est inscrite. La liste vide laisse l'inscription ouverte. Un administrateur gère cette liste depuis l'interface.
 
-## Sécurité et limites
+## Accès et données
 
-Les autorisations sensibles sont vérifiées dans les fonctions SQL et via RLS. Les clés secrètes ne doivent jamais être exposées dans le navigateur. Les comptes anonymes ne prouvent pas l'identité de la personne. Désactiver la confirmation par e-mail économise les envois mais ne vérifie pas les adresses. L'établissement doit valider les règles de conservation et de protection des données avant un usage réel.
+L'accueil propose les modes Invité, Créer un compte et Se connecter. L'invité choisit un nom et entre dans une session anonyme Supabase. Pour les comptes étudiants, l'e-mail est également le nom affiché. Les emprunts, salles et journaux sont partagés dans Supabase ; les images sont stockées dans un bucket privé.
+
+Les rôles et actions sensibles sont protégés par Row Level Security et des fonctions SQL. La clé du navigateur est publique par conception ; la sécurité dépend des règles RLS. Désactiver la confirmation par e-mail ne vérifie pas l'identité ni la propriété d'une adresse. Pour un usage institutionnel réel, configurez le SSO de l'établissement ou une validation adaptée et faites vérifier les paramètres de sécurité par un responsable technique.

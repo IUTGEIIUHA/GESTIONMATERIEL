@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo Matériel IUT">
-  <rect width="64" height="64" rx="17" fill="#102a43"/>
-  <path d="M15 20h34v6H15zm0 10h34v6H15zm0 10h22v6H15z" fill="#fff"/>
-  <circle cx="46" cy="43" r="9" fill="#38bdf8"/>
-  <path d="m42 43 3 3 5-6" fill="none" stroke="#102a43" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 250" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Université de Haute-Alsace</title>
+  <rect width="1050" height="250" fill="#ffffff"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 154 C96 183 122 165 149 137 C175 110 196 80 218 40" stroke="#00a4e4" stroke-width="12"/>
+    <path d="M128 132 L255 132 C238 113 215 107 194 117 C162 132 137 174 119 211" stroke="#203a8f" stroke-width="11"/>
+    <path d="M216 131 C237 94 269 91 279 119 C286 139 278 160 267 180" stroke="#203a8f" stroke-width="11"/>
+  </g>
+  <text x="330" y="111" fill="#00a4e4" font-family="Arial, Helvetica, sans-serif" font-size="83" font-weight="300" letter-spacing="1">UNIVERSITÉ</text>
+  <text x="330" y="183" fill="#203a8f" font-family="Arial, Helvetica, sans-serif" font-size="62" font-weight="700" letter-spacing="4">HAUTE-ALSACE</text>
 </svg>
