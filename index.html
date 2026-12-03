@@ -11,29 +11,16 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="Matériel IUT, Université de Haute-Alsace">
-      <img src="assets/logo.svg" alt="Université de Haute-Alsace" width="220" height="53">
-    </a>
+    <a class="brand" href="#" aria-label="Accueil"><img src="assets/logo.svg" alt="Université de Haute-Alsace" width="220" height="53"></a>
     <div id="session-area" class="session-area"></div>
   </header>
-
-  <main id="app" class="container" aria-live="polite">
-    <div class="empty-state">Chargement…</div>
-  </main>
-
+  <main id="app" class="container" aria-live="polite"><div class="empty-state">Chargement…</div></main>
   <footer class="site-footer">
-    <p><strong>Hébergement :</strong> Supabase pour les données et GitHub Pages pour le site web.</p>
-    <details class="service-info">
-      <summary>Informations sur le service</summary>
-      <p>Ce site est un projet expérimental fourni à des fins de test. Il est fourni en l’état, sans garantie de disponibilité, d’exactitude ni d’adéquation à un usage particulier. Les utilisateurs sont responsables de leur utilisation du service et des informations qu’ils y saisissent. Ne saisissez pas de données sensibles ou inutiles.</p>
-    </details>
+    <p><strong>Hébergement :</strong> GitHub Pages pour le site et Supabase pour les données.</p>
+    <details class="service-info"><summary>Informations sur le service</summary><p>Projet expérimental, fourni sans garantie de disponibilité ou d’adéquation. Les utilisateurs sont responsables des données qu’ils saisissent.</p></details>
   </footer>
-
   <input id="camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
   <script type="module" src="app.js"></script>
-  <script type="module" src="report-submit-fix.js"></script>
-  <script type="module" src="account-log-controls.js"></script>
 </body>
 </html>
