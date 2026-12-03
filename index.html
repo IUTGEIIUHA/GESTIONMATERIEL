@@ -1,1 +1,39 @@
-<script type="module" src="account-log-controls.js"></script>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Gestion des emprunts de matériel de l'IUT.">
+  <title>Matériel IUT — gestion des emprunts</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Matériel IUT, Université de Haute-Alsace">
+      <img src="assets/logo.svg" alt="Université de Haute-Alsace" width="220" height="53">
+    </a>
+    <div id="session-area" class="session-area"></div>
+  </header>
+
+  <main id="app" class="container" aria-live="polite">
+    <div class="empty-state">Chargement…</div>
+  </main>
+
+  <footer class="site-footer">
+    <p><strong>Hébergement :</strong> Supabase pour les données et GitHub Pages pour le site web.</p>
+    <details class="service-info">
+      <summary>Informations sur le service</summary>
+      <p>Ce site est un projet expérimental fourni à des fins de test. Il est fourni en l’état, sans garantie de disponibilité, d’exactitude ni d’adéquation à un usage particulier. Les utilisateurs sont responsables de leur utilisation du service et des informations qu’ils y saisissent. Ne saisissez pas de données sensibles ou inutiles.</p>
+    </details>
+  </footer>
+
+  <input id="camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="report-submit-fix.js"></script>
+  <script type="module" src="account-log-controls.js"></script>
+</body>
+</html>
