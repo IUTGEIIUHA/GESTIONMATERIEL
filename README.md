@@ -1,15 +1,13 @@
-# Matériel IUT — dépôt GitHub Pages relié à Supabase
+# Matériel IUT — GitHub Pages et Supabase
 
-## Informations sur le service
+## Journal des emprunts
 
-Le site est hébergé par GitHub Pages et les données applicatives sont hébergées par Supabase. Il s’agit d’un projet expérimental fourni à des fins de test, en l’état et sans garantie de disponibilité, d’exactitude ou d’adéquation à un usage particulier. Les utilisateurs sont responsables de leur utilisation du service et des informations saisies. Ne saisissez pas de données sensibles ou inutiles.
+Le journal affiche une ligne par matériel emprunté. La ligne conserve l'état courant (Pris/Rangé), la photo, le matériel, la salle, l'emprunteur et la date d'emprunt ; au retour, elle est complétée avec le rangeur et la date de rangement. Les emprunts non rangés depuis plus de 24 heures sont orange. Les professeurs et administrateurs voient en rouge les lignes liées à un signalement ; les autres rôles voient la ligne normalement.
 
-## Interface et accès
+## Outils administrateur
 
-Après connexion, les onglets visibles dépendent du rôle : **Ajout Matériel** et **Matériel Pris** pour les comptes actifs, **Log** pour les étudiants et le personnel, **Protection** pour les professeurs et administrateurs, et **Administrateur** pour les administrateurs.
+Dans l'onglet Administrateur, deux opérations sont disponibles et confirmées avant exécution : effacer tout le journal, ou supprimer les comptes invités et étudiants en attente. La suppression des comptes temporaires invalide leur profil et anonymise leurs références historiques. Les étudiants vérifiés, professeurs et administrateurs ne sont pas supprimés. L'effacement du journal ne modifie pas les emprunts en cours.
 
-Les nouveaux comptes étudiants sont créés au statut **Étudiant en attente**. Un professeur ou un administrateur peut vérifier et activer le compte depuis **Protection → Comptes en attente**. Seuls les administrateurs peuvent activer la maintenance ; les professeurs ne voient pas ce réglage et ne peuvent pas le modifier côté serveur.
+## Migration requise
 
-## Configuration
-
-Le projet utilise Supabase Auth, Postgres et Storage. La clé publishable/anon est destinée au navigateur ; ne publiez jamais de clé `service_role` ou `secret`. Les règles RLS et fonctions SQL doivent être appliquées dans Supabase. Consultez `supabase-verification.sql` pour la migration des statuts d’inscription et des droits de vérification. La confirmation e-mail peut être désactivée dans les paramètres Supabase, mais cela ne vérifie alors pas l’adresse saisie.
+Dans Supabase SQL Editor, exécutez `supabase-log-admin.sql`. Elle consolide les anciens événements de rangement dans la ligne de prise correspondante, ajoute les champs de rangement, et crée les fonctions réservées à l'administrateur. Elle ne supprime pas les emprunts ni les photos. À noter : l'action « Supprimer tous les journaux » efface explicitement les lignes de journal.
