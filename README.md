@@ -1,30 +1,33 @@
 # Matériel IUT — GitHub Pages + Supabase
 
-Application statique en français, avec Supabase Auth, Postgres et Storage. Aucun secret serveur n'est placé dans le dépôt. Le navigateur doit uniquement recevoir l'URL du projet et la clé publishable/anon : l'autorisation réelle repose sur les politiques RLS et les RPC du fichier SQL.
+Application statique en français, avec Supabase Auth, Postgres et Storage. La clé publishable/anon est prévue pour le navigateur ; ne publiez jamais de clé `secret` ou `service_role`.
 
-## Mise en service
+## Déjà configuré ? Appliquer le changement d'identifiant e-mail
 
-1. Créez un projet Supabase et gardez privées les clés `secret` / `service_role`.
-2. Dans **Project Settings → API**, copiez l'URL du projet et la clé **publishable** (ou l'ancienne clé anon) dans `supabase-config.js`.
-3. Dans Supabase **SQL Editor**, exécutez tout le fichier `supabase-schema.sql`. Cela crée les tables, les règles RLS, les fonctions sécurisées et le bucket privé des photos.
-4. Dans Supabase **Authentication → Providers**, activez **Anonymous Sign-Ins** pour le profil invité. Configurez l'URL GitHub Pages publiée dans **Authentication → URL Configuration** (Site URL et Redirect URLs).
-5. Dans GitHub, activez Pages depuis `main` et `/ (root)` si ce n'est pas déjà fait. Attendez la publication.
-6. Créez un compte étudiant via le site, confirmez l'e-mail si demandé, puis récupérez son UUID dans Supabase **Authentication → Users**. Dans SQL Editor, exécutez la dernière instruction commentée du schéma en remplaçant `UUID_DU_COMPTE` : ce sera le premier administrateur.
-7. Rechargez le site. L'administrateur peut nommer des professeurs, régler les accès, ajouter les identifiants autorisés et activer l'approbation ou la maintenance.
+Si le schéma SQL a déjà été exécuté, ouvrez Supabase **SQL Editor**, collez le contenu du fichier `supabase-email-identity.sql` et cliquez **Run**. Cette migration met à jour la création des profils : pour les nouveaux comptes étudiants, l'e-mail est à la fois le nom affiché et l'identifiant autorisé. Elle n'efface pas les données existantes.
 
-La clé publishable/anon est faite pour être publique et peut être incluse dans le dépôt. Les permissions sensibles ne doivent jamais dépendre du JavaScript du navigateur. Les opérations de gestion passent par des fonctions SQL qui vérifient le rôle côté serveur ; les tables utilisent Row Level Security.
+Pour autoriser une inscription, connectez-vous comme administrateur sur le site et ajoutez l'adresse e-mail exacte dans **Outils de gestion → Accès & protections → Adresse e-mail autorisée**. Si la liste est vide, toute adresse peut s'inscrire ; dès qu'elle contient une entrée, les inscriptions sont limitées aux adresses listées. Les comptes déjà créés ne sont pas affectés.
 
-## Profils et limites
+## Installation initiale
 
-- **Invité** : connexion anonyme Supabase avec nom d'affichage ; peut déclarer et ranger du matériel, sauf si les invités sont bloqués.
-- **Étudiant** : compte e-mail/mot de passe ; voit les journaux du jour associés à son compte ; compte en attente si l'approbation est requise.
-- **Professeur** : consultation des journaux, recherche, salles, approbation et signalements.
-- **Administrateur** : toutes les actions de gestion, rôles, blocage, identifiants autorisés et maintenance.
+1. Dans `supabase-config.js`, renseignez l'URL du projet et la clé publishable (ou anon). Ne mettez jamais une clé secrète dans le dépôt.
+2. Exécutez `supabase-schema.sql` dans le SQL Editor Supabase.
+3. Activez **Anonymous Sign-Ins** dans **Authentication → Sign In / Providers** si les invités doivent accéder au site.
+4. Dans **Authentication → URL Configuration**, mettez comme **Site URL** et **Redirect URL** : `https://iutgeiiuha.github.io/GESTIONMATERIEL/`.
+5. Dans GitHub, activez Pages depuis `main` et `/ (root)` si nécessaire.
+6. Créez un compte sur le site avec l'adresse e-mail utilisée comme identifiant et nom affiché. Vérifiez l'e-mail si demandé.
+7. Dans Supabase **Authentication → Users**, copiez l'UUID du compte. Dans SQL Editor exécutez, en remplaçant l'UUID :
 
-Les comptes étudiants doivent avoir une adresse e-mail. Pour une authentification réellement liée aux comptes IUT, configurez l'authentification SSO/OIDC de l'établissement dans Supabase ou vérifiez les identifiants avec un système serveur de l'IUT. La liste d'identifiants autorisés est une vérification d'appartenance déclarative et ne prouve pas à elle seule l'identité de son titulaire.
+```sql
+update public.profiles set role='admin', approved=true where id='UUID_DU_COMPTE';
+```
 
-## Données et vie privée
+8. Reconnectez-vous. L'administrateur peut ajouter les adresses autorisées, nommer les professeurs et régler les protections.
 
-Les opérations et les profils sont conservés dans le projet Supabase et partagés entre les visiteurs. Les photos sont optionnelles et enregistrées dans un bucket privé, avec une limite de 2 Mo et des types d'image autorisés. N'entrez pas de renseignements qui ne sont pas nécessaires au suivi du matériel. Avant un usage réel, l'établissement doit valider les règles de conservation, l'information des utilisateurs, les droits d'accès et les obligations applicables aux données personnelles.
+## Fonctionnement / vie privée
 
-Les utilisateurs anonymes ne sont pas associés à une identité vérifiée. Le mode maintenance bloque l'interface mais les fonctions de base de données sont encore réservées aux comptes actifs ; une page statique ne peut pas rendre le site inaccessible au niveau réseau.
+- Les invités utilisent une session Supabase anonyme et choisissent un nom affiché.
+- Les étudiants se connectent avec e-mail et mot de passe ; l'adresse e-mail sert aussi de nom affiché et d'identifiant autorisé.
+- Les emprunts, salles, journaux et profils sont partagés via Supabase. Les photos facultatives sont stockées dans un bucket privé.
+- Les rôles et actions sensibles sont protégés par RLS et fonctions SQL. La vérification d'une adresse dans une liste autorisée ne prouve pas à elle seule que la personne en est propriétaire : utilisez la confirmation e-mail ou le SSO IUT pour vérifier l'identité.
+- Avant un usage réel, l'établissement doit valider les règles de conservation et d'information des utilisateurs.
