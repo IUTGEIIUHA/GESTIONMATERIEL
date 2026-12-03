@@ -1,29 +1,15 @@
 # Matériel IUT — GitHub Pages et Supabase
 
-Application web statique de suivi du matériel, publiée par GitHub Pages et reliée à Supabase Auth, Postgres et Storage. La page de connexion utilise les couleurs cyan et bleu de l'Université de Haute-Alsace ainsi que le logo fourni.
+## Navigation du site
 
-## Mise en service
+Après connexion, les onglets visibles dépendent du rôle : **Ajout Matériel** et **Matériel Pris** sont ouverts à tous les comptes actifs ; **Log** est réservé aux étudiants et à l’équipe ; **Protection** aux professeurs et administrateurs ; **Administrateur** à l’administrateur.
 
-- Configurez `supabase-config.js` avec l'URL de votre projet et sa clé publishable/anon seulement. Ne publiez jamais une clé `service_role` ou `secret`.
-- Exécutez `supabase-schema.sql` dans le SQL Editor Supabase si le schéma n'a pas déjà été créé.
-- Exécutez `supabase-fixes.sql` dans le SQL Editor pour les permissions RLS/client et le déclencheur du profil invité. La migration est idempotente et ne supprime pas de données.
-- Activez **Anonymous Sign-Ins** dans **Authentication → Sign In / Providers** pour les sessions invitées.
-- Dans **Authentication → Sign In / Providers → Email**, désactivez **Confirm email** pour créer les comptes sans envoyer de message de confirmation. Les adresses e-mail ne sont alors pas vérifiées.
-- Dans **Authentication → URL Configuration**, ajoutez `https://iutgeiiuha.github.io/GESTIONMATERIEL/` aux URL autorisées.
-- Activez GitHub Pages sur la branche `main`, dossier `/ (root)`.
+L’onglet Ajout Matériel affiche un grand bouton pour ouvrir l’appareil photo ou sélectionner une image. Après aperçu, le bouton d’ajout enregistre le matériel ; la salle et le nom de l’équipement sont facultatifs.
 
-## Premier administrateur
+Dans Log, professeurs et administrateurs peuvent signaler une ligne. Une fenêtre dédiée demande la raison et récapitule l’action, le matériel, la salle, la personne concernée et l’heure de l’action. Les signalements sont visibles dans une fenêtre séparée ; le compteur de l’onglet Log indique combien sont enregistrés. Le détail inclut le professeur auteur et la date du signalement.
 
-Créez votre compte dans le site, ouvrez Supabase **Authentication → Users** et récupérez son UUID. Dans le SQL Editor, exécutez en remplaçant l'UUID :
+## Migration Supabase pour cette mise à jour
 
-```sql
-update public.profiles set role='admin', approved=true where id='UUID_DU_COMPTE';
-```
+Exécutez `supabase-navigation.sql` une fois dans Supabase **SQL Editor**. Elle ajoute les champs d’information des signalements et permet aux professeurs d’utiliser les réglages de protection, sans supprimer les données existantes.
 
-La création de comptes étudiants est limitée aux e-mails de la table `allowed_identifiers` dès qu'au moins une adresse y est inscrite. La liste vide laisse l'inscription ouverte. Un administrateur gère cette liste depuis l'interface.
-
-## Accès et données
-
-L'accueil propose les modes Invité, Créer un compte et Se connecter. L'invité choisit un nom et entre dans une session anonyme Supabase. Pour les comptes étudiants, l'e-mail est également le nom affiché. Les emprunts, salles et journaux sont partagés dans Supabase ; les images sont stockées dans un bucket privé.
-
-Les rôles et actions sensibles sont protégés par Row Level Security et des fonctions SQL. La clé du navigateur est publique par conception ; la sécurité dépend des règles RLS. Désactiver la confirmation par e-mail ne vérifie pas l'identité ni la propriété d'une adresse. Pour un usage institutionnel réel, configurez le SSO de l'établissement ou une validation adaptée et faites vérifier les paramètres de sécurité par un responsable technique.
+La configuration générale, les règles RLS, les comptes et les migrations précédentes sont décrites dans les sections plus bas de ce document. Le compte Supabase du premier administrateur doit être configuré comme indiqué dans la procédure d’installation.
