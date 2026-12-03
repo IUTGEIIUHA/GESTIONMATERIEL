@@ -1,21 +1,15 @@
-# Matériel IUT — GitHub Pages et Supabase
+# Matériel IUT — dépôt GitHub Pages relié à Supabase
 
 ## Informations sur le service
 
-Ce site est un projet expérimental fourni à des fins de test. Il est fourni en l’état, sans garantie de disponibilité, d’exactitude ou d’adéquation à un usage particulier. Les utilisateurs sont responsables de leur utilisation du service et des informations saisies. Ne saisissez pas de données sensibles ou qui ne sont pas nécessaires.
+Le site est hébergé par GitHub Pages et les données applicatives sont hébergées par Supabase. Il s’agit d’un projet expérimental fourni à des fins de test, en l’état et sans garantie de disponibilité, d’exactitude ou d’adéquation à un usage particulier. Les utilisateurs sont responsables de leur utilisation du service et des informations saisies. Ne saisissez pas de données sensibles ou inutiles.
 
-Le site web est hébergé par GitHub Pages. Les données applicatives sont hébergées par Supabase. Consultez leurs paramètres et conditions pour connaître les modalités de leurs services. Cette mention ne remplace pas les obligations légales qui pourraient s’appliquer au responsable du déploiement.
+## Interface et accès
 
-## Vérification des comptes
+Après connexion, les onglets visibles dépendent du rôle : **Ajout Matériel** et **Matériel Pris** pour les comptes actifs, **Log** pour les étudiants et le personnel, **Protection** pour les professeurs et administrateurs, et **Administrateur** pour les administrateurs.
 
-À l’inscription par adresse e-mail, le profil est créé avec le rôle `pending_student` (« Étudiant en attente ») et `approved = false`. Le compte ne peut pas accéder aux fonctions métier avant vérification. Un professeur ou un administrateur peut le vérifier depuis **Protection → Comptes en attente** ; la validation fait passer le profil au rôle `student` (« Étudiant ») et active son accès. Les comptes invités restent exclus des listes de gestion.
-
-La maintenance est réservée exclusivement aux administrateurs. Les professeurs peuvent vérifier les comptes et gérer les autres protections prévues par leurs droits, mais ne peuvent pas activer ou désactiver la maintenance.
-
-## Migration à exécuter
-
-Dans Supabase **SQL Editor**, exécutez le contenu du fichier `supabase-verification.sql`. Cette migration ajoute le rôle d’attente, met à jour le déclencheur d’inscription, les autorisations de vérification et les droits de maintenance sans supprimer les données existantes.
+Les nouveaux comptes étudiants sont créés au statut **Étudiant en attente**. Un professeur ou un administrateur peut vérifier et activer le compte depuis **Protection → Comptes en attente**. Seuls les administrateurs peuvent activer la maintenance ; les professeurs ne voient pas ce réglage et ne peuvent pas le modifier côté serveur.
 
 ## Configuration
 
-Configurez `supabase-config.js` avec l’URL du projet et une clé publishable/anon seulement. Ne publiez jamais de clé `service_role` ou `secret`. Le schéma et les migrations précédentes sont décrits dans l’historique de ce README. Pour le premier administrateur, utilisez le SQL Editor Supabase pour attribuer `admin` à son profil après création.
+Le projet utilise Supabase Auth, Postgres et Storage. La clé publishable/anon est destinée au navigateur ; ne publiez jamais de clé `service_role` ou `secret`. Les règles RLS et fonctions SQL doivent être appliquées dans Supabase. Consultez `supabase-verification.sql` pour la migration des statuts d’inscription et des droits de vérification. La confirmation e-mail peut être désactivée dans les paramètres Supabase, mais cela ne vérifie alors pas l’adresse saisie.
