@@ -1,13 +1,5 @@
-# Matériel IUT — GitHub Pages et Supabase
+# Correctif du formulaire de signalement
 
-## Journal des emprunts
+Le formulaire de signalement est rendu dans une fenêtre située en dehors de `#app`. Un écouteur de soumission attaché à `#app` ne recevait donc pas son événement : le navigateur rechargeait la page sans enregistrer le signalement. `report-submit-fix.js` intercepte maintenant cette soumission au niveau du document, valide la session, relit la ligne du journal puis enregistre le signalement dans Supabase. La page n'est actualisée qu'après confirmation de réussite par la base.
 
-Le journal affiche une ligne par matériel emprunté. La ligne conserve l'état courant (Pris/Rangé), la photo, le matériel, la salle, l'emprunteur et la date d'emprunt ; au retour, elle est complétée avec le rangeur et la date de rangement. Les emprunts non rangés depuis plus de 24 heures sont orange. Les professeurs et administrateurs voient en rouge les lignes liées à un signalement ; les autres rôles voient la ligne normalement.
-
-## Outils administrateur
-
-Dans l'onglet Administrateur, deux opérations sont disponibles et confirmées avant exécution : effacer tout le journal, ou supprimer les comptes invités et étudiants en attente. La suppression des comptes temporaires invalide leur profil et anonymise leurs références historiques. Les étudiants vérifiés, professeurs et administrateurs ne sont pas supprimés. L'effacement du journal ne modifie pas les emprunts en cours.
-
-## Migration requise
-
-Dans Supabase SQL Editor, exécutez `supabase-log-admin.sql`. Elle consolide les anciens événements de rangement dans la ligne de prise correspondante, ajoute les champs de rangement, et crée les fonctions réservées à l'administrateur. Elle ne supprime pas les emprunts ni les photos. À noter : l'action « Supprimer tous les journaux » efface explicitement les lignes de journal.
+Après publication, exécutez `supabase-report-fix.sql` dans le SQL Editor Supabase. Le message d'erreur éventuel s'affichera dans une notification sur la page.
