@@ -1,2 +1,2 @@
-/* Aperçus compacts des photos d’équipement dans le journal. */
-.log-photo{display:block;width:58px;height:48px;object-fit:cover;border:1px solid var(--line);border-radius:7px;background:#f4f8fa}.no-photo{color:var(--muted);font-size:12px}.table-wrap td{vertical-align:middle}.auth-form #guest-name{autocomplete:username}
+/* Informations fixes du service dans le pied de page. */
+.service-info{max-width:760px;margin:12px auto 0;text-align:left;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}.service-info summary{cursor:pointer;color:var(--blue-dark);font-weight:650;font-size:12px}.service-info p{margin:10px 0 2px;color:var(--muted);font-size:12px;line-height:1.6}
