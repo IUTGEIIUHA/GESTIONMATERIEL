@@ -1,5 +1,7 @@
-# Correctif du formulaire de signalement
+# Comptes et journal : contrôles
 
-Le formulaire de signalement est rendu dans une fenêtre située en dehors de `#app`. Un écouteur de soumission attaché à `#app` ne recevait donc pas son événement : le navigateur rechargeait la page sans enregistrer le signalement. `report-submit-fix.js` intercepte maintenant cette soumission au niveau du document, valide la session, relit la ligne du journal puis enregistre le signalement dans Supabase. La page n'est actualisée qu'après confirmation de réussite par la base.
+Après la publication des améliorations, exécutez `supabase-account-log-controls.sql` dans le SQL Editor Supabase. Cette migration ajoute les colonnes de vérification et les fonctions sécurisées pour vérifier une ligne, supprimer le matériel/log selon le rôle, et supprimer un compte utilisateur par un administrateur.
 
-Après publication, exécutez `supabase-report-fix.sql` dans le SQL Editor Supabase. Le message d'erreur éventuel s'affichera dans une notification sur la page.
+L’onglet Administrateur permet de filtrer les comptes par rôle/statut, y compris les comptes bloqués. La suppression d’un utilisateur Auth libère son adresse e-mail afin qu’il puisse s’inscrire à nouveau. Le blocage reste réversible et ne supprime pas le compte.
+
+Le journal utilise une seule ligne par emprunt ; la validation affiche l’auteur et l’heure, en vert pour tout le monde. Les lignes signalées sont mises en évidence en rouge seulement pour le personnel et affichent la raison et le nom du signaleur. Un étudiant peut supprimer uniquement les emprunts qu’il a créés ; un administrateur peut supprimer toute ligne.
